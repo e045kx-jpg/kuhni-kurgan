@@ -3,69 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; manifest-src 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
   <title>Политика обработки персональных данных | Студия мебели «Эстетика»</title>
   <meta name="description" content="Политика обработки персональных данных сайта студии мебели «Эстетика», Курган.">
-  <meta name="robots" content="noindex">
+  <link rel="preload" href="fonts/manrope-normal-400-800-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20261224b">
 </head>
 <body>
 <a class="skip-link" href="#main">Перейти к содержанию</a>
 
 <header class="site-header">
   <div class="wrap header-inner">
-    <a class="logo" href="index.html" aria-label="Эстетика — студия мебели в Кургане, на главную">
-      <span class="logo__mark" aria-hidden="true">Э</span>
+    <a class="logo" href="index.html" aria-label="Эстетика — на главную">
+      <span class="logo__mark" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="square" stroke-linejoin="miter"><path d="M25 19V13H31A19 19 0 0 1 31 51H25V39"/><path d="M17 25V19H31A13 13 0 0 1 31 45H17V39"/><path d="M27 32H49"/></svg></span>
       <span class="logo__text">Эстетика<small>мебель на заказ · Курган</small></span>
     </a>
-
-    <nav class="site-nav" id="siteNav" aria-label="Основная навигация">
-      <ul>
-        <li><a href="index.html">Главная</a></li>
-        <li><a href="works.html">Наши работы</a></li>
-        <li><a href="prices.html">Цены</a></li>
-        <li><a href="contacts.html">Контакты</a></li>
-      </ul>
-      <a class="btn btn--primary nav-cta" href="contacts.html#form">Оставить заявку</a>
-    </nav>
-
     <div class="header-actions">
-      <a class="header-phone" href="tel:+79068833265">+7 (906) 883-32-65</a>
-      <a class="btn btn--primary btn--sm" href="contacts.html#form">Оставить заявку</a>
-      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="Открыть меню">
-        <span></span><span></span><span></span>
-      </button>
+      <a class="btn btn--ghost btn--sm" href="index.html">← На главную</a>
     </div>
   </div>
 </header>
 
 <main id="main">
-
-  <section class="page-hero">
-    <div class="wrap">
-      <nav class="breadcrumbs" aria-label="Хлебные крошки">
-        <ol>
-          <li><a href="index.html">Главная</a></li>
-          <li aria-current="page">Политика обработки персональных данных</li>
-        </ol>
-      </nav>
-      <h1>Политика обработки персональных данных</h1>
-    </div>
-  </section>
-
   <section class="section section--tight">
     <div class="wrap">
       <div class="doc">
-        <p>Настоящая политика описывает, как студия мебели «Эстетика» (далее — Оператор) обрабатывает персональные данные посетителей сайта. Документ является шаблоном: перед публикацией укажите реквизиты Оператора и проверьте текст под свою деятельность.</p>
+        <h1>Политика обработки персональных данных</h1>
+        <p>Настоящая политика определяет порядок обработки и защиты персональных данных посетителей сайта студии мебели «Эстетика» (далее — Оператор) в соответствии с Федеральным законом РФ № 152-ФЗ «О персональных данных».</p>
 
-        <h2>1. Какие данные мы собираем</h2>
-        <p>Через форму заявки на сайте вы можете оставить:</p>
+        <h2>1. Какие данные вы можете передать</h2>
+        <p>При оформлении заявки на расчёт стоимости или бесплатный замер посетитель указывает:</p>
         <ul>
-          <li>имя;</li>
-          <li>номер телефона;</li>
-          <li>пожелания к заказу, указанные в комментарии.</li>
+          <li>имя (как к вам обращаться);</li>
+          <li>контактный номер телефона;</li>
+          <li>тип мебели и пожелания к проекту в поле комментария.</li>
         </ul>
-        <p>Сайт не использует системы аналитики и не передаёт данные третьим лицам автоматически. Заявка отправляется Оператору только по вашему действию: на сайте, размещённом в интернете, она передаётся через сервис обработки форм Netlify Forms; при открытии файла с компьютера текст заявки формируется в вашем браузере и отправляется вами через мессенджер, социальную сеть или по телефону.</p>
+        <p>Сайт не использует сторонние рекламные счётчики, внешние шрифты и трекеры и не собирает скрытые профили посетителей. Текст заявки формируется в вашем браузере исключительно по вашему действию для передачи Оператору выбранным вами способом связи.</p>
 
         <h2>2. Зачем мы обрабатываем данные</h2>
         <ul>
@@ -81,55 +57,27 @@
         <p>Оператор хранит персональные данные не дольше, чем это нужно для целей обработки, и принимает разумные меры для их защиты от неправомерного доступа.</p>
 
         <h2>5. Ваши права</h2>
-        <p>Вы можете запросить сведения об обработке своих данных, потребовать их уточнения, блокирования или удаления, а также отозвать согласие. Для этого свяжитесь с Оператором по контактам, указанным на странице «Контакты».</p>
+        <p>Вы можете запросить сведения об обработке своих данных, потребовать их уточнения, блокирования или удаления, а также отозвать согласие, связавшись с Оператором по контактам ниже.</p>
 
-        <h2>6. Реквизиты Оператора</h2>
-        <p>Наименование: студия мебели «Эстетика» (укажите ИП или ООО и ИНН).<br>Адрес производства: г. Курган, ул. Пестеля, 28.<br>Телефон: +7 (906) 883-32-65.<br>Электронная почта: укажите e-mail.</p>
+        <h2>6. Контакты Оператора</h2>
+        <p>Студия мебели «Эстетика» (реквизиты ИП/ООО и ИНН предоставляются по запросу и в договоре).<br>Адрес производства: г. Курган, ул. Пестеля, 28.<br>Телефон: <a href="tel:+79068833265">+7 (906) 883-32-65</a>.<br>Сообщения сообщества: <a href="https://vk.ru/mebelkurgan45" target="_blank" rel="noopener noreferrer">vk.ru/mebelkurgan45</a>.</p>
 
         <h2>7. Изменения политики</h2>
         <p>Оператор может обновлять настоящую политику. Актуальная версия всегда размещается на этой странице.</p>
       </div>
     </div>
   </section>
-
 </main>
 
 <footer class="site-footer">
   <div class="wrap">
-    <div class="footer-grid">
-      <div>
-        <a class="logo" href="index.html" aria-label="Эстетика — на главную">
-          <span class="logo__mark" aria-hidden="true">Э</span>
-          <span class="logo__text">Эстетика<small>мебель на заказ · Курган</small></span>
-        </a>
-        <p class="footer-about">Студия мебели «Эстетика»: кухни, шкафы, гардеробные и мебель для дома на заказ. Своё производство в Кургане.</p>
-      </div>
-      <nav aria-label="Навигация в подвале">
-        <p class="footer-title">Разделы</p>
-        <ul class="footer-list">
-          <li><a href="index.html">Главная</a></li>
-          <li><a href="works.html">Наши работы</a></li>
-          <li><a href="prices.html">Цены</a></li>
-          <li><a href="contacts.html">Контакты</a></li>
-        </ul>
-      </nav>
-      <div>
-        <p class="footer-title">Контакты</p>
-        <ul class="footer-list">
-          <li><a href="tel:+79068833265">+7 (906) 883-32-65</a></li>
-          <li><a href="https://vk.ru/mebelkurgan45" target="_blank" rel="noopener">Группа ВКонтакте</a></li>
-          <li>г. Курган, ул. Пестеля, 28 — производство</li>
-          <li>Пн–Вс, 8:00–23:00 — принимаем заказы</li>
-        </ul>
-      </div>
-    </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> Студия мебели «Эстетика». Все права защищены.</span>
-      <a href="privacy.html">Политика обработки персональных данных</a>
+      <span>© <span data-year>2026</span> Студия мебели «Эстетика», Курган.</span>
+      <a href="index.html">На главную</a>
     </div>
   </div>
 </footer>
 
-<script src="js/main.js" defer></script>
+<script src="js/main.js?v=20261224b" defer></script>
 </body>
 </html>

@@ -1,870 +1,732 @@
-/* =========================================================
-   Студия мебели «Эстетика» (Курган) — общий скрипт
-   Меню на телефоне, анимации при прокрутке, счётчики,
-   фильтр работ, лайтбокс для фото и отправка заявки.
-   ========================================================= */
-
-(function () {
+/* ==========================================================================
+   Студия мебели «Эстетика» · Курган
+   Compact Hardened Script (zero innerHTML, strict CSP compatible)
+   ========================================================================== */
+(() => {
   "use strict";
 
-  var root = document.documentElement;
-  root.classList.add("js"); // без JS блоки с data-reveal видны сразу
-
-  var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-
-  /* ---------------------------------------------------------
-     НАСТРОЙКИ ЗАЯВКИ
-     Сайт статичный (без сервера), поэтому форма не отправляет
-     письма сама: она собирает текст заявки и копирует его,
-     а отправить можно в WhatsApp / Telegram / ВК.
-     Заполните нужные поля (строки в кавычках):
-       whatsapp: "79001234567"  — цифры без +, пробелов и скобок
-       telegram: "my_username"  — ник в Telegram без @
-       vk:       "https://vk.ru/..." — ссылка на группу или диалог
-     --------------------------------------------------------- */
-  var FORM_SETTINGS = {
-    whatsapp: "",
-    telegram: "",
-    vk: "https://vk.ru/mebelkurgan45"
+  const STUDIO = {
+    phoneDisplay: "+7 (906) 883-32-65",
+    phoneHref: "tel:+79068833265",
+    vkMsgUrl: "https://vk.me/mebelkurgan45"
   };
 
-  /* ===== Прокрутка: шапка, полоса прогресса, кнопка «наверх» ===== */
-  var header = document.querySelector(".site-header");
+  const ALLOWED_TYPES = new Set([
+    "Кухня",
+    "Шкаф, гардеробная",
+    "Спальня, детская",
+    "Прихожая",
+    "Другое"
+  ]);
 
-  var progress = document.createElement("div");
-  progress.className = "scroll-progress";
-  progress.setAttribute("aria-hidden", "true");
-  document.body.appendChild(progress);
+  /* --- Helpers --- */
+  function el(tag, attrs, text) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === "class") node.className = v;
+        else node.setAttribute(k, String(v));
+      }
+    }
+    if (text !== undefined) node.textContent = String(text);
+    return node;
+  }
 
-  var toTop = document.createElement("button");
-  toTop.type = "button";
-  toTop.className = "to-top";
-  toTop.setAttribute("aria-label", "Наверх");
-  toTop.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-  document.body.appendChild(toTop);
-  toTop.addEventListener("click", function () {
-    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  function clearNode(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  /* --- 1. Current year --- */
+  const year = String(new Date().getFullYear());
+  document.querySelectorAll("[data-year]").forEach((n) => {
+    n.textContent = year;
   });
 
-  var scrollTick = false;
-  function updateScroll() {
-    scrollTick = false;
-    var y = window.scrollY || window.pageYOffset || 0;
-    if (header) header.classList.toggle("is-scrolled", y > 8);
-    var max = document.documentElement.scrollHeight - window.innerHeight;
-    var ratio = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
-    progress.style.transform = "scaleX(" + ratio.toFixed(4) + ")";
-    toTop.classList.toggle("is-visible", y > 520);
-  }
-  function onScroll() {
-    if (scrollTick) return;
-    scrollTick = true;
-    window.requestAnimationFrame(updateScroll);
-  }
-  window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("resize", onScroll);
-  updateScroll();
+  /* --- 2. Mobile navigation & desktop resize guard --- */
+  const navToggle = document.getElementById("navToggle");
+  const siteNav = document.getElementById("siteNav");
 
-  /* ===== Меню на телефоне ===== */
-  var toggle = document.getElementById("navToggle");
-  var nav = document.getElementById("siteNav");
-  if (toggle && nav) {
-    var closeNav = function () {
-      toggle.setAttribute("aria-expanded", "false");
-      nav.classList.remove("is-open");
-    };
-    toggle.addEventListener("click", function () {
-      var open = nav.classList.toggle("is-open");
-      toggle.setAttribute("aria-expanded", String(open));
+  function closeNav() {
+    if (!navToggle || !siteNav) return;
+    navToggle.setAttribute("aria-expanded", "false");
+    siteNav.classList.remove("is-open");
+    document.body.style.overflow = "";
+  }
+
+  if (navToggle && siteNav) {
+    navToggle.addEventListener("click", () => {
+      const open = navToggle.getAttribute("aria-expanded") === "true";
+      navToggle.setAttribute("aria-expanded", String(!open));
+      siteNav.classList.toggle("is-open", !open);
+      document.body.style.overflow = open ? "" : "hidden";
     });
-    nav.addEventListener("click", function (event) {
-      if (event.target.closest("a")) closeNav();
+
+    siteNav.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", closeNav);
     });
-    document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && nav.classList.contains("is-open")) {
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && siteNav.classList.contains("is-open")) {
         closeNav();
-        toggle.focus();
-      }
-    });
-    document.addEventListener("click", function (event) {
-      if (!nav.classList.contains("is-open")) return;
-      if (nav.contains(event.target) || toggle.contains(event.target)) return;
-      closeNav();
-    });
-    window.addEventListener("resize", function () {
-      if (window.innerWidth > 960) closeNav();
-    });
-  }
-
-  /* ===== Год в подвале ===== */
-  document.querySelectorAll("[data-year]").forEach(function (el) {
-    el.textContent = String(new Date().getFullYear());
-  });
-
-  /* ===== Появление блоков при прокрутке ===== */
-  var revealEls = Array.prototype.slice.call(document.querySelectorAll("[data-reveal]"));
-  if (revealEls.length) {
-    if (reduceMotion || !("IntersectionObserver" in window)) {
-      revealEls.forEach(function (el) { el.classList.add("is-in"); });
-    } else {
-      var revealObserver = new IntersectionObserver(function (entries, observer) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          entry.target.classList.add("is-in");
-          observer.unobserve(entry.target);
-        });
-      }, { threshold: 0.08, rootMargin: "0px 0px -40px 0px" });
-      revealEls.forEach(function (el) { revealObserver.observe(el); });
-    }
-  }
-
-  /* ===== Анимированные счётчики (цифры под первым экраном) ===== */
-  function formatNumber(n) {
-    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00A0");
-  }
-
-  function animateCount(el) {
-    var target = parseInt(el.getAttribute("data-count"), 10);
-    if (isNaN(target)) return;
-    if (reduceMotion) {
-      el.textContent = formatNumber(target);
-      return;
-    }
-    var duration = 1400;
-    var start = null;
-    function step(ts) {
-      if (start === null) start = ts;
-      var p = Math.min(1, (ts - start) / duration);
-      var eased = 1 - Math.pow(1 - p, 3);
-      el.textContent = formatNumber(Math.round(target * eased));
-      if (p < 1) window.requestAnimationFrame(step);
-    }
-    window.requestAnimationFrame(step);
-  }
-
-  var counters = Array.prototype.slice.call(document.querySelectorAll("[data-count]"));
-  if (counters.length && !reduceMotion) {
-    if (!("IntersectionObserver" in window)) {
-      counters.forEach(animateCount);
-    } else {
-      var countObserver = new IntersectionObserver(function (entries, observer) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          animateCount(entry.target);
-          observer.unobserve(entry.target);
-        });
-      }, { threshold: 0.5 });
-      counters.forEach(function (el) { countObserver.observe(el); });
-    }
-  }
-
-  /* ===== Фильтр на странице «Наши работы» ===== */
-  var filterButtons = Array.prototype.slice.call(document.querySelectorAll(".filter"));
-  var works = Array.prototype.slice.call(document.querySelectorAll(".work"));
-  var worksCount = document.getElementById("worksCount");
-
-  if (filterButtons.length && works.length) {
-    var playCards = function (cards) {
-      cards.forEach(function (card, i) {
-        card.classList.remove("is-shown");
-        card.style.animationDelay = reduceMotion ? "" : (Math.min(i, 9) * 45) + "ms";
-      });
-      void document.body.offsetWidth; // перезапуск анимации
-      cards.forEach(function (card) { card.classList.add("is-shown"); });
-    };
-
-    var applyFilter = function (filter) {
-      var shown = [];
-      works.forEach(function (card) {
-        var match = filter === "all" || card.getAttribute("data-cat") === filter;
-        card.classList.toggle("is-hidden", !match);
-        if (match) shown.push(card);
-      });
-      if (worksCount) {
-        worksCount.textContent = "Показано " + shown.length + " из " + works.length;
-      }
-      playCards(shown);
-    };
-
-    filterButtons.forEach(function (button) {
-      button.addEventListener("click", function () {
-        filterButtons.forEach(function (other) {
-          other.setAttribute("aria-pressed", String(other === button));
-        });
-        applyFilter(button.getAttribute("data-filter"));
-      });
-    });
-
-    /* первое появление карточек — когда каталог попадает в поле зрения */
-    var catalog = document.querySelector(".projects--catalog") || works[0].parentNode;
-    var initialPlayed = false;
-    var playInitial = function () {
-      if (initialPlayed) return;
-      initialPlayed = true;
-      var active = filterButtons.filter(function (b) { return b.getAttribute("aria-pressed") === "true"; })[0];
-      applyFilter(active ? active.getAttribute("data-filter") : "all");
-    };
-    if (reduceMotion || !("IntersectionObserver" in window)) {
-      playInitial();
-    } else {
-      var catalogObserver = new IntersectionObserver(function (entries, observer) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          observer.unobserve(entry.target);
-          playInitial();
-        });
-      }, { threshold: 0.08 });
-      catalogObserver.observe(catalog);
-    }
-  }
-
-  /* ===== Галереи проектов: превью фото в большой рамке ===== */
-  Array.prototype.slice.call(document.querySelectorAll(".showcase")).forEach(function (showcase) {
-    var main = showcase.querySelector(".showcase__main");
-    var thumbs = Array.prototype.slice.call(showcase.querySelectorAll(".showcase__thumbs button"));
-    if (!main || !thumbs.length) return;
-    var mainImg = main.querySelector("img");
-    if (!mainImg) return;
-
-    var preview = function (thumb) {
-      var img = thumb.querySelector("img");
-      if (!img) return;
-      mainImg.src = img.getAttribute("src");
-      var alt = thumb.getAttribute("data-caption") || img.getAttribute("alt") || "";
-      mainImg.alt = alt;
-      main.setAttribute("data-caption", alt);
-      main._openThumb = thumb; // какую миниатюру показать в лайтбоксе
-      main.setAttribute("aria-label", "Открыть фото " + (thumbs.indexOf(thumb) + 1) + " из " + thumbs.length);
-      thumbs.forEach(function (t) { t.classList.toggle("is-active", t === thumb); });
-    };
-
-    thumbs.forEach(function (thumb) {
-      thumb.addEventListener("mouseenter", function () { preview(thumb); });
-      thumb.addEventListener("focus", function () { preview(thumb); });
-    });
-
-    /* по умолчанию в большой рамке — первое фото */
-    preview(thumbs[0]);
-  });
-
-  /* ===== Лайтбокс: просмотр фото во весь экран ===== */
-  (function initLightbox() {
-    if (!document.querySelector("[data-lightbox]")) return;
-
-    var box = document.createElement("div");
-    box.className = "lightbox";
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-modal", "true");
-    box.setAttribute("aria-label", "Просмотр фотографий");
-    box.setAttribute("aria-hidden", "true");
-    box.innerHTML =
-      '<span class="lightbox__counter" aria-live="polite"></span>' +
-      '<button class="lightbox__nav lightbox__nav--prev" type="button" aria-label="Предыдущее фото">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>' +
-      '</button>' +
-      '<figure class="lightbox__figure">' +
-        '<img class="lightbox__img" alt="">' +
-        '<figcaption class="lightbox__caption"></figcaption>' +
-      '</figure>' +
-      '<button class="lightbox__nav lightbox__nav--next" type="button" aria-label="Следующее фото">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>' +
-      '</button>' +
-      '<button class="lightbox__close" type="button" aria-label="Закрыть просмотр">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>' +
-      '</button>';
-    document.body.appendChild(box);
-
-    var imgEl = box.querySelector(".lightbox__img");
-    var captionEl = box.querySelector(".lightbox__caption");
-    var counterEl = box.querySelector(".lightbox__counter");
-    var btnClose = box.querySelector(".lightbox__close");
-    var btnPrev = box.querySelector(".lightbox__nav--prev");
-    var btnNext = box.querySelector(".lightbox__nav--next");
-
-    var currentList = [];
-    var currentIndex = 0;
-    var lastFocus = null;
-
-    function show(index) {
-      if (!currentList.length) return;
-      currentIndex = (index + currentList.length) % currentList.length;
-      var trigger = currentList[currentIndex];
-      var img = trigger.querySelector("img");
-      var src = trigger.getAttribute("data-full") || (img ? img.getAttribute("src") : "");
-      var caption = trigger.getAttribute("data-caption") || (img ? img.getAttribute("alt") : "") || "";
-      imgEl.setAttribute("src", src);
-      imgEl.setAttribute("alt", caption);
-      captionEl.textContent = caption;
-      captionEl.hidden = !caption;
-      var multi = currentList.length > 1;
-      counterEl.textContent = multi ? (currentIndex + 1) + " / " + currentList.length : "";
-      btnPrev.hidden = !multi;
-      btnNext.hidden = !multi;
-    }
-
-    function open(trigger) {
-      var group = trigger.getAttribute("data-lightbox");
-      var all = Array.prototype.slice.call(document.querySelectorAll('[data-lightbox="' + group + '"]'));
-      /* большая рамка галереи — кнопка-«пускатель», в список фото она не входит */
-      currentList = all.filter(function (el) {
-        return el.offsetParent !== null && !el.hidden && !el.classList.contains("showcase__main");
-      });
-
-      var target = trigger;
-      if (trigger._openThumb && currentList.indexOf(trigger._openThumb) !== -1) {
-        target = trigger._openThumb;
-      }
-      var index = currentList.indexOf(target);
-      if (index === -1) {
-        currentList = [trigger];
-        index = 0;
-      }
-
-      lastFocus = document.activeElement;
-      document.body.classList.add("lb-lock");
-      box.classList.add("is-open");
-      box.setAttribute("aria-hidden", "false");
-      show(index);
-      /* фокус — после того как окно станет видимым (иначе браузер его не примет) */
-      window.requestAnimationFrame(function () {
-        if (box.classList.contains("is-open")) btnClose.focus();
-      });
-    }
-
-    function close() {
-      if (!box.classList.contains("is-open")) return;
-      box.classList.remove("is-open");
-      box.setAttribute("aria-hidden", "true");
-      document.body.classList.remove("lb-lock");
-      if (lastFocus && lastFocus.focus) lastFocus.focus();
-    }
-
-    document.addEventListener("click", function (event) {
-      var trigger = event.target.closest ? event.target.closest("[data-lightbox]") : null;
-      if (trigger) {
-        event.preventDefault();
-        open(trigger);
-        return;
-      }
-      if (event.target === box) close();
-    });
-
-    btnClose.addEventListener("click", close);
-    btnPrev.addEventListener("click", function () { show(currentIndex - 1); });
-    btnNext.addEventListener("click", function () { show(currentIndex + 1); });
-
-    document.addEventListener("keydown", function (event) {
-      if (!box.classList.contains("is-open")) return;
-      if (event.key === "Escape") {
-        close();
-        return;
-      }
-      if (event.key === "ArrowLeft" && currentList.length > 1) {
-        event.preventDefault();
-        show(currentIndex - 1);
-        return;
-      }
-      if (event.key === "ArrowRight" && currentList.length > 1) {
-        event.preventDefault();
-        show(currentIndex + 1);
-        return;
-      }
-      if (event.key === "Tab") {
-        var focusables = [btnClose, btnPrev, btnNext].filter(function (b) { return !b.hidden; });
-        var i = focusables.indexOf(document.activeElement);
-        var next = event.shiftKey ? (i <= 0 ? focusables.length - 1 : i - 1) : (i === -1 || i === focusables.length - 1 ? 0 : i + 1);
-        event.preventDefault();
-        focusables[next].focus();
+        navToggle.focus();
       }
     });
 
-    /* свайп на телефоне */
-    var touchX = null;
-    var touchY = null;
-    box.addEventListener("touchstart", function (event) {
-      if (event.touches.length !== 1) return;
-      touchX = event.touches[0].clientX;
-      touchY = event.touches[0].clientY;
-    }, { passive: true });
-    box.addEventListener("touchend", function (event) {
-      if (touchX === null || currentList.length < 2) return;
-      var dx = event.changedTouches[0].clientX - touchX;
-      var dy = event.changedTouches[0].clientY - touchY;
-      touchX = null;
-      touchY = null;
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
-        show(currentIndex + (dx < 0 ? 1 : -1));
-      }
-    }, { passive: true });
-  })();
-
-  /* ===== Квиз: примерный расчёт стоимости (главная) ===== */
-  (function initQuiz() {
-    var quizBody = document.querySelector("[data-quiz-body]");
-    if (!quizBody) return;
-
-    var stepLabel = document.querySelector("[data-quiz-step]");
-    var progressBar = document.querySelector("[data-quiz-bar]");
-
-    /* Реальные проекты из каталога ВКонтакте: цены — как в ВК */
-    var PROJECTS = {
-      latte: { name: "Кухня «Латте»", price: 400000, img: "img/works/latte-01.jpg", href: "works.html#latte" },
-      kk01: { name: "Кухня для Сергея и Елены", price: 280000, img: "img/works/vk-kitchen-01.jpg", href: "works.html#catalog" },
-      kk02: { name: "Кухня для Владислава и Ольги", price: 255000, img: "img/works/vk-kitchen-02.jpg", href: "works.html#catalog" },
-      kk03: { name: "Кухня с обеденной зоной", price: 185000, img: "img/works/vk-kitchen-03.jpg", href: "works.html#catalog" },
-      kk04: { name: "Серая угловая кухня", price: 160000, img: "img/works/vk-kitchen-04.jpg", href: "works.html#catalog" },
-      kk05: { name: "Кухня со светлыми верхними шкафами", price: 218000, img: "img/works/vk-kitchen-05.jpg", href: "works.html#catalog" },
-      kk06: { name: "Кухня в молочных тонах", price: 200000, img: "img/works/vk-kitchen-06.jpg", href: "works.html#catalog" },
-      hall01: { name: "Прихожая со шкафами", price: 144000, img: "img/works/vk-hall-01.jpg", href: "works.html#catalog" },
-      hall02: { name: "Шкаф-прихожая с зеркалом", price: 139000, img: "img/works/vk-hall-02.jpg", href: "works.html#catalog" },
-      hall03: { name: "Шкаф-прихожая с вешалкой", price: 137000, img: "img/works/vk-hall-03.jpg", href: "works.html#catalog" },
-      hall04: { name: "Светлый шкаф-прихожая", price: 145000, img: "img/works/vk-hall-04.jpg", href: "works.html#catalog" },
-      bedroom: { name: "Комплект в спальню: шкаф и тумбы", price: 90000, img: "img/works/bedroom-01.jpg", href: "works.html#bedroom" },
-      kids01: { name: "Шкаф в детскую со столом", price: 90000, img: "img/works/vk-kids-01.jpg", href: "works.html#catalog" },
-      kids02: { name: "Детский шкаф с рабочей зоной", price: 120000, img: "img/works/vk-kids-02.jpg", href: "works.html#catalog" }
-    };
-
-    /* Вопросы и варианты. items — ключи проектов, по которым считается
-       диапазон «от–до»; show — какие из них показать в списке. */
-    var CATEGORIES = [
-      {
-        icon: "К",
-        label: "Кухня",
-        hint: "Гарнитуры по вашим размерам",
-        question: "Какая кухня вам ближе?",
-        options: [
-          { label: "Практичная и недорогая", hint: "Для тех, кто хочет уложиться в бюджет", items: ["kk04", "kk03", "kk06"] },
-          { label: "Современная, с дизайном", hint: "Цветные фасады, столешница под дерево и мрамор", items: ["kk05", "kk02", "kk01"] },
-          { label: "Премиум-класс", hint: "Кухня «Латте»: АБС-пластик, HPL, профиль Gola, подсветка", items: ["latte"] },
-          { label: "Покажите все варианты", hint: "Весь диапазон цен на кухни из каталога", items: ["kk04", "kk03", "kk06", "kk05", "kk02", "kk01", "latte"], show: ["kk04", "kk02", "kk01", "latte"], moreHref: "prices.html#catalog" }
-        ]
-      },
-      {
-        icon: "Ш",
-        label: "Шкаф или гардеробная",
-        hint: "Шкафы в спальню, детскую и прихожую",
-        question: "Какой шкаф вам нужен?",
-        options: [
-          { label: "Шкаф в спальню или детскую", hint: "Распашной шкаф, комплект с тумбами или детский", items: ["bedroom", "kids01", "kids02"] },
-          { label: "Шкаф-прихожая", hint: "Для коридора: шкаф, рейки, скамья", items: ["hall03", "hall02", "hall01", "hall04"] },
-          { label: "Гардеробная", hint: "Считаем индивидуально по размерам", custom: true },
-          { label: "Покажите все варианты", hint: "Шкафы, прихожие и детские из каталога", items: ["bedroom", "kids01", "kids02", "hall03", "hall02", "hall01", "hall04"], show: ["bedroom", "kids01", "hall03", "hall04"], moreHref: "prices.html#catalog" }
-        ]
-      },
-      {
-        icon: "П",
-        label: "Прихожая",
-        hint: "Вешалки, скамьи, шкафы для коридора",
-        question: "Какая прихожая вам нужна?",
-        options: [
-          { label: "С открытой вешалкой и скамьёй", hint: "Крючки, рейки и место, где можно присесть", items: ["hall03", "hall02"] },
-          { label: "С закрытыми шкафами", hint: "Фасады скрывают одежду и обувь", items: ["hall01", "hall04"] },
-          { label: "Покажите все варианты", hint: "Все 4 прихожие из каталога", items: ["hall03", "hall02", "hall01", "hall04"] }
-        ]
-      },
-      {
-        icon: "С",
-        label: "Спальня или детская",
-        hint: "Комплекты, шкафы и тумбы",
-        question: "Что хотите поставить?",
-        options: [
-          { label: "Комплект в спальню", hint: "Распашной шкаф и две прикроватные тумбы", items: ["bedroom"] },
-          { label: "Шкаф в детскую", hint: "Со столом и рабочей зоной у окна", items: ["kids01", "kids02"] },
-          { label: "Покажите все варианты", hint: "Спальня и детские из каталога", items: ["bedroom", "kids01", "kids02"] }
-        ]
-      }
-    ];
-
-    var step = 0; // 0 — что заказываем, 1 — уточнение, 2 — результат
-    var answers = { category: null, option: null };
-
-    function num(n) {
-      return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00A0");
-    }
-
-    function plural(n, one, few, many) {
-      var n10 = n % 10;
-      var n100 = n % 100;
-      if (n10 === 1 && n100 !== 11) return one;
-      if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
-      return many;
-    }
-
-    function renderResult(cat, opt) {
-      var html = '<div class="quiz__result" tabindex="-1" data-quiz-focus>';
-
-      if (opt.custom) {
-        html +=
-          '<span class="quiz__result-kicker">Гардеробная · Индивидуальный расчёт</span>' +
-          '<p class="quiz__price quiz__price--custom">Рассчитаем индивидуально</p>' +
-          '<p class="quiz__result-note">Готового проекта гардеробной с ценой в каталоге пока нет — не хотим называть цифру наугад. Пришлите размеры в ВК или запишитесь на бесплатный замер: подготовим 3D-проект и точный расчёт.</p>';
-      } else {
-        var items = opt.items.map(function (key) { return PROJECTS[key]; });
-        var prices = items.map(function (p) { return p.price; }).sort(function (a, b) { return a - b; });
-        var min = prices[0];
-        var max = prices[prices.length - 1];
-        var priceText = min === max
-          ? num(min) + "\u00A0₽"
-          : num(min) + " – " + num(max) + "\u00A0₽";
-
-        html +=
-          '<span class="quiz__result-kicker">Примерная стоимость · ' + cat.label + '</span>' +
-          '<p class="quiz__price">' + priceText + '</p>';
-
-        var note = items.length === 1
-          ? "Это цена готового проекта из нашего каталога. Стоимость вашей мебели зависит от размеров, материалов и наполнения — её зафиксируем в договоре после бесплатного замера."
-          : "Ориентир по " + items.length + " готовым проектам из нашего каталога. Точная стоимость зависит от размеров, материалов и наполнения — её зафиксируем в договоре после бесплатного замера.";
-        html += '<p class="quiz__result-note">' + note + '</p>';
-
-        var shown = (opt.show || opt.items).map(function (key) { return PROJECTS[key]; });
-        html += '<div class="quiz__matches"><p class="quiz__matches-title">Похожие работы</p><ul>';
-        shown.forEach(function (p) {
-          html +=
-            '<li><a class="quiz-match" href="' + p.href + '">' +
-              '<img src="' + p.img + '" width="46" height="46" loading="lazy" alt="">' +
-              '<b>' + p.name + '</b>' +
-              '<small>' + num(p.price) + '\u00A0₽</small>' +
-            '</a></li>';
-        });
-        html += '</ul>';
-
-        var hiddenCount = items.length - shown.length;
-        if (hiddenCount > 0 && opt.moreHref) {
-          html += '<a class="quiz__more" href="' + opt.moreHref + '">Ещё ' + hiddenCount + ' ' +
-            plural(hiddenCount, "проект", "проекта", "проектов") + ' — в разделе «Цены» →</a>';
-        }
-        html += '</div>';
-      }
-
-      html +=
-        '<div class="quiz__actions">' +
-          '<a class="btn btn--primary" href="contacts.html#form">Записаться на замер</a>' +
-          '<a class="btn btn--ghost" href="https://vk.ru/mebelkurgan45" target="_blank" rel="noopener">Написать в ВК</a>' +
-        '</div>' +
-        '<div class="quiz__foot">' +
-          '<button class="quiz__back" type="button" data-quiz-back>← Изменить ответ</button>' +
-          '<button class="quiz__restart" type="button" data-quiz-restart>Пройти ещё раз</button>' +
-        '</div>' +
-      '</div>';
-
-      return html;
-    }
-
-    function render() {
-      var html = "";
-      var label = "";
-      var barWidth = "50%";
-
-      if (step === 0) {
-        label = "Шаг 1 из 2";
-        barWidth = "50%";
-        html += '<p class="quiz__question" tabindex="-1" data-quiz-focus>Что хотите заказать?</p>' +
-          '<div class="quiz__options" role="group" aria-label="Что хотите заказать?">';
-        CATEGORIES.forEach(function (cat, i) {
-          html +=
-            '<button class="quiz__option" type="button" data-quiz-option="' + i + '">' +
-              '<span class="quiz__option-icon" aria-hidden="true">' + cat.icon + '</span>' +
-              '<span class="quiz__option-text"><b>' + cat.label + '</b><small>' + cat.hint + '</small></span>' +
-              '<span class="quiz__option-arrow" aria-hidden="true">→</span>' +
-            '</button>';
-        });
-        html += '</div>' +
-          '<div class="quiz__foot"><span class="quiz__hint">Два вопроса — и вы увидите ориентир по стоимости</span></div>';
-      } else if (step === 1) {
-        var cat = CATEGORIES[answers.category];
-        label = "Шаг 2 из 2";
-        barWidth = "100%";
-        html += '<p class="quiz__question" tabindex="-1" data-quiz-focus>' + cat.question + '</p>' +
-          '<div class="quiz__options" role="group" aria-label="' + cat.question + '">';
-        cat.options.forEach(function (opt, i) {
-          html +=
-            '<button class="quiz__option" type="button" data-quiz-option="' + i + '">' +
-              '<span class="quiz__option-icon" aria-hidden="true">0' + (i + 1) + '</span>' +
-              '<span class="quiz__option-text"><b>' + opt.label + '</b><small>' + opt.hint + '</small></span>' +
-              '<span class="quiz__option-arrow" aria-hidden="true">→</span>' +
-            '</button>';
-        });
-        html += '</div>' +
-          '<div class="quiz__foot">' +
-            '<button class="quiz__back" type="button" data-quiz-back>← Назад</button>' +
-            '<span class="quiz__hint">Остался один вопрос</span>' +
-          '</div>';
-      } else {
-        var catResult = CATEGORIES[answers.category];
-        var optResult = catResult.options[answers.option];
-        label = "Готово";
-        barWidth = "100%";
-        html = renderResult(catResult, optResult);
-      }
-
-      quizBody.innerHTML = html;
-      if (stepLabel) stepLabel.textContent = label;
-      if (progressBar) progressBar.style.width = barWidth;
-
-      /* перезапуск анимации появления и фокус на заголовке шага */
-      quizBody.style.animation = "none";
-      void quizBody.offsetWidth;
-      quizBody.style.animation = "";
-
-      var focusEl = quizBody.querySelector("[data-quiz-focus]");
-      if (focusEl && focusEl.focus) {
-        try { focusEl.focus({ preventScroll: true }); } catch (err) { focusEl.focus(); }
-      }
-    }
-
-    quizBody.addEventListener("click", function (event) {
-      var target = event.target;
-      if (!target || !target.closest) return;
-
-      var option = target.closest("[data-quiz-option]");
-      if (option) {
-        var index = parseInt(option.getAttribute("data-quiz-option"), 10);
-        if (step === 0) {
-          answers.category = index;
-          answers.option = null;
-          step = 1;
-          render();
-        } else if (step === 1) {
-          answers.option = index;
-          step = 2;
-          render();
-        }
-        return;
-      }
-
-      if (target.closest("[data-quiz-back]")) {
-        if (step === 2) step = 1;
-        else if (step === 1) step = 0;
-        render();
-        return;
-      }
-
-      if (target.closest("[data-quiz-restart]")) {
-        step = 0;
-        answers.category = null;
-        answers.option = null;
-        render();
-      }
+    const desktopMq = window.matchMedia("(min-width: 1120px)");
+    desktopMq.addEventListener("change", (e) => {
+      if (e.matches) closeNav();
     });
 
-    render();
-  })();
+    /* Lightweight scrollspy for nav links */
+    const navLinks = Array.from(siteNav.querySelectorAll('ul a[href^="#"]'));
+    const sections = navLinks
+      .map((a) => ({ a, sec: document.querySelector(a.getAttribute("href")) }))
+      .filter((item) => item.sec);
 
-  /* ===== Форма заявки ===== */
-  var form = document.getElementById("leadForm");
-  if (!form) return;
-
-  var status = document.getElementById("formStatus");
-  var lastMessage = "";
-
-  function copyText(text) {
-    function legacyCopy() {
-      var area = document.createElement("textarea");
-      area.value = text;
-      area.setAttribute("readonly", "");
-      area.style.position = "fixed";
-      area.style.top = "-1000px";
-      area.style.opacity = "0";
-      document.body.appendChild(area);
-      area.select();
-      var ok = false;
-      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
-      document.body.removeChild(area);
-      return ok;
-    }
-    if (navigator.clipboard && window.isSecureContext) {
-      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(legacyCopy);
-    }
-    return Promise.resolve(legacyCopy());
-  }
-
-  function renderStatus(kind, title, text, actions, message) {
-    if (!status) return;
-    status.className = "form-status is-visible form-status--" + kind;
-    status.innerHTML = "";
-
-    var line = document.createElement("p");
-    var strong = document.createElement("strong");
-    strong.textContent = title;
-    line.appendChild(strong);
-    if (text) line.appendChild(document.createTextNode(" " + text));
-    status.appendChild(line);
-
-    if (message) {
-      var box = document.createElement("p");
-      box.className = "form-status__msg";
-      box.textContent = message;
-      status.appendChild(box);
-    }
-
-    if (actions && actions.length) {
-      var bar = document.createElement("div");
-      bar.className = "form-status__actions";
-      actions.forEach(function (action) {
-        var el;
-        if (action.href) {
-          el = document.createElement("a");
-          el.href = action.href;
-          if (action.external) {
-            el.target = "_blank";
-            el.rel = "noopener";
-          }
-        } else {
-          el = document.createElement("button");
-          el.type = "button";
-          el.addEventListener("click", action.onClick);
-        }
-        el.className = "btn " + (action.primary ? "btn--primary" : "btn--ghost");
-        el.textContent = action.label;
-        bar.appendChild(el);
-      });
-      status.appendChild(bar);
-    }
-  }
-
-  function markInvalid(field, invalid) {
-    if (!field) return;
-    if (invalid) field.setAttribute("aria-invalid", "true");
-    else field.removeAttribute("aria-invalid");
-  }
-
-  form.addEventListener("submit", function (event) {
-    event.preventDefault();
-
-    var nameField = form.elements.leadName;
-    var phoneField = form.elements.leadPhone;
-    var typeField = form.elements.leadType;
-    var commentField = form.elements.leadComment;
-    var consentField = form.elements.leadConsent;
-
-    var name = (nameField.value || "").trim();
-    var phone = (phoneField.value || "").trim();
-    var digits = phone.replace(/\D/g, "");
-    var type = typeField && typeField.value ? typeField.value : "не выбрано";
-    var comment = (commentField.value || "").trim();
-
-    var nameBad = name.length < 2;
-    var phoneBad = digits.length < 10;
-    var consentBad = consentField && !consentField.checked;
-
-    markInvalid(nameField, nameBad);
-    markInvalid(phoneField, phoneBad);
-    markInvalid(consentField, !!consentBad);
-
-    if (nameBad || phoneBad || consentBad) {
-      var problems = [];
-      if (nameBad) problems.push("укажите имя");
-      if (phoneBad) problems.push("проверьте номер телефона (не меньше 10 цифр)");
-      if (consentBad) problems.push("отметьте согласие на обработку данных");
-      renderStatus("err", "Проверьте форму:", problems.join("; ") + ".");
-      var firstBad = nameBad ? nameField : (phoneBad ? phoneField : consentField);
-      if (firstBad && firstBad.focus) firstBad.focus();
-      return;
-    }
-
-    var lines = [
-      "Заявка с сайта",
-      "Имя: " + name,
-      "Телефон: " + phone,
-      "Что нужно: " + type
-    ];
-    if (comment) lines.push("Комментарий: " + comment);
-    lastMessage = lines.join("\n");
-
-    var waLink = FORM_SETTINGS.whatsapp
-      ? "https://wa.me/" + FORM_SETTINGS.whatsapp.replace(/\D/g, "") + "?text=" + encodeURIComponent(lastMessage)
-      : "";
-    var tgLink = FORM_SETTINGS.telegram
-      ? "https://t.me/" + FORM_SETTINGS.telegram.replace(/^@/, "")
-      : "";
-
-    /* Запасной способ (сайт открыт с компьютера или без обработки форм):
-       копируем текст заявки, чтобы его отправили в ВК / WhatsApp / Telegram. */
-    function sendManually() {
-      copyText(lastMessage).then(function () {
-        var actions = [
-          {
-            label: "Скопировать ещё раз",
-            onClick: function () {
-              copyText(lastMessage).then(function (ok) {
-                var hint = status.querySelector(".form-status__copy-hint");
-                if (hint) hint.textContent = ok ? " Текст заявки скопирован." : " Не удалось скопировать — выделите текст заявки выше вручную.";
-              });
-            }
-          }
-        ];
-
-        if (waLink) {
-          actions.unshift({ label: "Открыть WhatsApp", href: waLink, external: true, primary: true });
-        }
-        if (tgLink) {
-          actions.push({ label: "Открыть Telegram", href: tgLink, external: true });
-        }
-        if (FORM_SETTINGS.vk) {
-          actions.push({ label: "Написать в ВК", href: FORM_SETTINGS.vk, external: true, primary: !waLink });
-        }
-
-        var text;
-        if (waLink) {
-          text = "Текст заявки скопирован — вставьте его в чат WhatsApp и отправьте. Если чат не открылся, нажмите кнопку ниже.";
-        } else if (tgLink) {
-          text = "Текст заявки скопирован — откройте Telegram, вставьте заявку в чат и отправьте.";
-        } else {
-          text = "Текст заявки скопирован в буфер обмена. Откройте чат ВКонтакте или позвоните нам, а заявку вставьте в сообщение.";
-        }
-
-        renderStatus("ok", "Заявка готова.", text, actions, lastMessage);
-        var hintEl = document.createElement("span");
-        hintEl.className = "form-status__copy-hint";
-        status.appendChild(hintEl);
-
-        if (waLink) {
-          window.open(waLink, "_blank", "noopener");
-        }
-      });
-    }
-
-    /* На Netlify с включённой обработкой форм Netlify сам вставляет в форму
-       скрытое поле form-name — тогда отправляем заявку прямо туда
-       (она появится в кабинете Netlify, раздел Forms). */
-    var netlifyReady = location.protocol !== "file:" &&
-      !!form.querySelector('input[name="form-name"]');
-
-    if (!netlifyReady) {
-      sendManually();
-      return;
-    }
-
-    var data = new URLSearchParams();
-    data.set("form-name", "leadForm");
-    data.set("bot-field", (form.elements["bot-field"] && form.elements["bot-field"].value) || "");
-    data.set("leadName", name);
-    data.set("leadPhone", phone);
-    data.set("leadType", type);
-    data.set("leadComment", comment);
-    data.set("leadConsent", consentField && consentField.checked ? "Да" : "Нет");
-
-    var submitBtn = form.querySelector('button[type="submit"]');
-    if (submitBtn) submitBtn.disabled = true;
-
-    fetch("/", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: data.toString()
-    }).then(function (response) {
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      if (submitBtn) submitBtn.disabled = false;
-      form.reset();
-      renderStatus(
-        "ok",
-        "Заявка отправлена.",
-        "Спасибо! Мы получили вашу заявку и свяжемся с вами. Если удобнее — позвоните или напишите в ВК.",
-        FORM_SETTINGS.vk ? [{ label: "Написать в ВК", href: FORM_SETTINGS.vk, external: true }] : [],
-        ""
+    if ("IntersectionObserver" in window && sections.length) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            sections.forEach(({ a, sec }) => {
+              if (sec === entry.target) a.setAttribute("aria-current", "location");
+              else a.removeAttribute("aria-current");
+            });
+          });
+        },
+        { rootMargin: "-25% 0px -65% 0px" }
       );
-    }).catch(function () {
-      if (submitBtn) submitBtn.disabled = false;
-      sendManually();
+      sections.forEach(({ sec }) => io.observe(sec));
+    }
+  }
+
+  /* --- 3. Prefill & scroll to form (preserves user-typed notes) --- */
+  const leadForm = document.getElementById("leadForm");
+  const leadType = document.getElementById("leadType");
+  const leadComment = document.getElementById("leadComment");
+  const leadName = document.getElementById("leadName");
+  let lastAutoNote = "";
+
+  function fillLeadForm(typeValue, noteValue) {
+    if (leadType && typeValue && ALLOWED_TYPES.has(typeValue)) {
+      leadType.value = typeValue;
+    }
+    if (leadComment && noteValue) {
+      const cleanNote = String(noteValue).slice(0, 600);
+      const current = leadComment.value.trim();
+      if (!current || current === lastAutoNote) {
+        leadComment.value = cleanNote;
+      } else if (!current.includes(cleanNote)) {
+        leadComment.value = `${current}\n${cleanNote}`.slice(0, 600);
+      }
+      lastAutoNote = cleanNote;
+    }
+    const formBox = document.getElementById("form");
+    if (formBox) {
+      formBox.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (leadName) {
+        window.setTimeout(() => leadName.focus({ preventScroll: true }), 350);
+      }
+    }
+  }
+
+  document.querySelectorAll("[data-prefill-type]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      fillLeadForm(
+        btn.getAttribute("data-prefill-type"),
+        btn.getAttribute("data-prefill-note")
+      );
     });
   });
+
+  /* --- 4. Flagship case gallery thumbnail switcher (no forced lightbox) --- */
+  document.querySelectorAll("[data-case-gallery]").forEach((gallery) => {
+    const mainBtn = gallery.querySelector(".case__main");
+    const mainImg = mainBtn ? mainBtn.querySelector("img") : null;
+    const thumbs = Array.from(gallery.querySelectorAll("[data-case-slide]"));
+    if (!mainBtn || !mainImg || !thumbs.length) return;
+
+    thumbs.forEach((thumb, idx) => {
+      thumb.addEventListener("click", () => {
+        const img = thumb.querySelector("img");
+        if (!img) return;
+        mainImg.src = img.getAttribute("src") || "";
+        mainImg.alt = thumb.getAttribute("data-caption") || mainImg.alt;
+        mainBtn.setAttribute(
+          "data-caption",
+          thumb.getAttribute("data-caption") || ""
+        );
+        mainBtn.setAttribute("data-index", String(idx));
+        mainBtn.classList.toggle(
+          "is-landscape",
+          thumb.getAttribute("data-landscape") === "true"
+        );
+        thumbs.forEach((t) => t.classList.remove("is-active"));
+        thumb.classList.add("is-active");
+      });
+    });
+  });
+
+  /* --- 5. Catalog category filter --- */
+  const filterBtns = Array.from(document.querySelectorAll("[data-filter]"));
+  const workCards = Array.from(document.querySelectorAll(".work-card[data-cat]"));
+  const worksCount = document.getElementById("worksCount");
+
+  if (filterBtns.length && workCards.length) {
+    filterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cat = btn.getAttribute("data-filter") || "all";
+        let shown = 0;
+        workCards.forEach((card) => {
+          const match = cat === "all" || card.getAttribute("data-cat") === cat;
+          card.hidden = !match;
+          if (match) shown += 1;
+        });
+        filterBtns.forEach((b) =>
+          b.setAttribute("aria-pressed", String(b === btn))
+        );
+        if (worksCount) {
+          worksCount.textContent = `Показано ${shown} из ${workCards.length}`;
+        }
+      });
+    });
+  }
+
+  /* --- 6. Lightbox (filter-aware, focus trap, top-right close) --- */
+  const triggers = Array.from(document.querySelectorAll("[data-lightbox]"));
+  if (triggers.length) {
+    const overlay = el("div", {
+      class: "lightbox",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": "Просмотр фотографии",
+      hidden: ""
+    });
+    const dialog = el("div", { class: "lightbox__dialog" });
+
+    const head = el("div", { class: "lightbox__head" });
+    const counterEl = el("span", { class: "tabular" });
+    const closeBtn = el("button", {
+      class: "lightbox__btn",
+      type: "button",
+      "aria-label": "Закрыть просмотр"
+    }, "✕");
+    head.append(counterEl, closeBtn);
+
+    const stage = el("div", { class: "lightbox__stage" });
+    const lbImg = el("img", { class: "lightbox__img", alt: "" });
+    stage.appendChild(lbImg);
+
+    const bar = el("div", { class: "lightbox__bar" });
+    const captionEl = el("p", { class: "lightbox__caption" });
+    const controls = el("div", { class: "lightbox__controls" });
+    const prevBtn = el("button", {
+      class: "lightbox__btn",
+      type: "button",
+      "aria-label": "Предыдущее фото"
+    }, "←");
+    const nextBtn = el("button", {
+      class: "lightbox__btn",
+      type: "button",
+      "aria-label": "Следующее фото"
+    }, "→");
+    const ctaBtn = el("button", {
+      class: "btn btn--light btn--sm",
+      type: "button"
+    }, "Хочу похожий");
+
+    controls.append(prevBtn, nextBtn, ctaBtn);
+    bar.append(captionEl, controls);
+    dialog.append(head, stage, bar);
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+
+    const focusables = [closeBtn, prevBtn, nextBtn, ctaBtn];
+    let activeItems = [];
+    let activeIdx = 0;
+    let lastFocus = null;
+
+    function getGroupItems(group) {
+      if (group === "catalog") {
+        return Array.from(
+          document.querySelectorAll('.work-card:not([hidden]) [data-lightbox="catalog"]')
+        ).map((btn) => {
+          const img = btn.querySelector("img");
+          return {
+            src: img ? img.getAttribute("src") || "" : "",
+            caption: btn.getAttribute("data-caption") || (img ? img.alt : ""),
+            compact: true,
+            type: btn.getAttribute("data-item-type") || ""
+          };
+        });
+      }
+      return Array.from(
+        document.querySelectorAll(`[data-case-slide="${group}"]`)
+      ).map((btn) => {
+        const img = btn.querySelector("img");
+        return {
+          src: img ? img.getAttribute("src") || "" : "",
+          caption: btn.getAttribute("data-caption") || "",
+          compact: false,
+          type: btn.getAttribute("data-item-type") || ""
+        };
+      });
+    }
+
+    function renderSlide() {
+      const item = activeItems[activeIdx];
+      if (!item) return;
+      lbImg.src = item.src;
+      lbImg.alt = item.caption;
+      lbImg.classList.toggle("lightbox__img--compact", item.compact);
+      counterEl.textContent = `${activeIdx + 1} / ${activeItems.length}`;
+      captionEl.textContent = item.caption;
+    }
+
+    function openLightbox(group, index, opener) {
+      const items = getGroupItems(group);
+      if (!items.length) return;
+      activeItems = items;
+      activeIdx = Math.max(0, Math.min(index, items.length - 1));
+      lastFocus = opener;
+      renderSlide();
+      overlay.hidden = false;
+      document.body.style.overflow = "hidden";
+      closeBtn.focus();
+    }
+
+    function closeLightbox() {
+      overlay.hidden = true;
+      document.body.style.overflow = "";
+      if (lastFocus && typeof lastFocus.focus === "function") {
+        lastFocus.focus();
+      }
+    }
+
+    triggers.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const group = btn.getAttribute("data-lightbox") || "default";
+        if (btn.classList.contains("case__main")) {
+          const idx = Number(btn.getAttribute("data-index") || "0");
+          openLightbox(group, idx, btn);
+        } else {
+          const items = getGroupItems(group);
+          const img = btn.querySelector("img");
+          const src = img ? img.getAttribute("src") : "";
+          const idx = items.findIndex((i) => i.src === src);
+          openLightbox(group, idx >= 0 ? idx : 0, btn);
+        }
+      });
+    });
+
+    prevBtn.addEventListener("click", () => {
+      activeIdx = (activeIdx - 1 + activeItems.length) % activeItems.length;
+      renderSlide();
+    });
+
+    nextBtn.addEventListener("click", () => {
+      activeIdx = (activeIdx + 1) % activeItems.length;
+      renderSlide();
+    });
+
+    ctaBtn.addEventListener("click", () => {
+      const item = activeItems[activeIdx];
+      closeLightbox();
+      fillLeadForm(
+        item && item.type ? item.type : "",
+        item ? `Интересует похожий проект: ${item.caption}` : ""
+      );
+    });
+
+    closeBtn.addEventListener("click", closeLightbox);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) closeLightbox();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (overlay.hidden) return;
+      if (e.key === "Escape") {
+        closeLightbox();
+      } else if (e.key === "ArrowLeft") {
+        prevBtn.click();
+      } else if (e.key === "ArrowRight") {
+        nextBtn.click();
+      } else if (e.key === "Tab") {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
+  }
+
+  /* --- 7. Interactive 2-step Quiz --- */
+  const quizStepEl = document.querySelector("[data-quiz-step]");
+  const quizBarEl = document.querySelector("[data-quiz-bar]");
+  const quizBodyEl = document.querySelector("[data-quiz-body]");
+
+  if (quizStepEl && quizBarEl && quizBodyEl) {
+    const QUIZ_DATA = {
+      kitchen: {
+        label: "Кухня на заказ",
+        tiers: [
+          {
+            title: "Компактная / прямая",
+            sub: "Базовые материалы, доводчики",
+            formType: "Кухня",
+            range: "160 000 – 220 000 ₽",
+            note: "Ориентир по нашим готовым кухням из каталога (160–218 тыс. ₽)."
+          },
+          {
+            title: "Угловая / встроенная техника",
+            sub: "Столешница под дерево или мрамор",
+            formType: "Кухня",
+            range: "220 000 – 300 000 ₽",
+            note: "Похожие проекты в каталоге: кухни за 255 000 ₽ и 280 000 ₽."
+          },
+          {
+            title: "Премиум-комплектация",
+            sub: "АБС-пластик, HPL «Слотекс», Gola, подсветка",
+            formType: "Кухня",
+            range: "320 000 – 420 000 ₽",
+            note: "Ориентир — наша кухня «Латте» за 400 000 ₽."
+          }
+        ]
+      },
+      hallway: {
+        label: "Прихожая или шкаф",
+        tiers: [
+          {
+            title: "Шкаф-прихожая с вешалкой",
+            sub: "Крючки, скамья, ящики",
+            formType: "Прихожая",
+            range: "135 000 – 145 000 ₽",
+            note: "4 готовые прихожие в каталоге стоят от 137 000 до 145 000 ₽."
+          },
+          {
+            title: "Гардеробная или шкаф до потолка",
+            sub: "Индивидуальное наполнение",
+            formType: "Шкаф, гардеробная",
+            range: "от 90 000 ₽",
+            note: "Точную цену рассчитаем по размерам ниши после бесплатного замера."
+          }
+        ]
+      },
+      bedroom: {
+        label: "Спальня или детская",
+        tiers: [
+          {
+            title: "Шкаф + тумбы или стеллаж",
+            sub: "МДФ / ЛДСП, доводчики Partner",
+            formType: "Спальня, детская",
+            range: "90 000 – 120 000 ₽",
+            note: "Комплект в спальню — 90 000 ₽, шкафы в детскую — 90–120 тыс. ₽."
+          },
+          {
+            title: "Полный комплект комнаты",
+            sub: "Шкаф, рабочая зона, хранение",
+            formType: "Спальня, детская",
+            range: "от 120 000 ₽",
+            note: "Подберём материалы под ваш бюджет и сделаем 3D-проект бесплатно."
+          }
+        ]
+      },
+      other: {
+        label: "Гостиная, офис или другое",
+        tiers: [
+          {
+            title: "Гостиная, стенка или ТВ-зона",
+            sub: "Под размеры и стиль комнаты",
+            formType: "Другое",
+            range: "Расчёт за 15 минут",
+            note: "Подберём материалы под ваш бюджет и зафиксируем стоимость в договоре."
+          },
+          {
+            title: "Офисная или коммерческая мебель",
+            sub: "Столы, шкафы, стойки под заказ",
+            formType: "Другое",
+            range: "Расчёт за 15 минут",
+            note: "Работаем по договору от эконом до премиум — бесплатно сделаем замер."
+          }
+        ]
+      }
+    };
+
+    function renderStep1(moveFocus) {
+      quizStepEl.textContent = "Шаг 1 из 2";
+      quizBarEl.classList.remove("is-step2", "is-full");
+      clearNode(quizBodyEl);
+      const q = el("p", { class: "quiz-q", tabindex: "-1" }, "Какую мебель планируете?");
+      quizBodyEl.appendChild(q);
+      const grid = el("div", { class: "quiz-options" });
+      for (const item of Object.values(QUIZ_DATA)) {
+        const btn = el("button", { class: "quiz-opt", type: "button" });
+        btn.append(el("strong", null, item.label));
+        btn.addEventListener("click", () => renderStep2(item));
+        grid.appendChild(btn);
+      }
+      quizBodyEl.appendChild(grid);
+      if (moveFocus) q.focus({ preventScroll: true });
+    }
+
+    function renderStep2(item) {
+      quizStepEl.textContent = "Шаг 2 из 2";
+      quizBarEl.classList.remove("is-full");
+      quizBarEl.classList.add("is-step2");
+      clearNode(quizBodyEl);
+      const q = el(
+        "p",
+        { class: "quiz-q", tabindex: "-1" },
+        `${item.label}: какая комплектация ближе?`
+      );
+      quizBodyEl.appendChild(q);
+      const grid = el("div", { class: "quiz-options" });
+      item.tiers.forEach((tier) => {
+        const btn = el("button", { class: "quiz-opt", type: "button" });
+        btn.append(el("strong", null, tier.title), el("span", null, tier.sub));
+        btn.addEventListener("click", () => renderResult(item, tier));
+        grid.appendChild(btn);
+      });
+      const back = el(
+        "button",
+        { class: "quiz-back", type: "button" },
+        "← Назад к выбору мебели"
+      );
+      back.addEventListener("click", () => renderStep1(true));
+      quizBodyEl.append(grid, back);
+      q.focus({ preventScroll: true });
+    }
+
+    function renderResult(item, tier) {
+      quizStepEl.textContent = "Готово";
+      quizBarEl.classList.remove("is-step2");
+      quizBarEl.classList.add("is-full");
+      clearNode(quizBodyEl);
+      const rangeEl = el("p", { class: "quiz-result__range", tabindex: "-1" }, tier.range);
+      quizBodyEl.append(
+        rangeEl,
+        el("p", { class: "quiz-result__note" }, tier.note)
+      );
+      const actions = el("div", { class: "quiz-result__actions" });
+      const goForm = el(
+        "button",
+        { class: "btn btn--light", type: "button" },
+        "Записаться на замер"
+      );
+      goForm.addEventListener("click", () => {
+        fillLeadForm(
+          tier.formType,
+          `Квиз: ${item.label} (${tier.title}), ориентир ${tier.range}`
+        );
+      });
+      const again = el(
+        "button",
+        { class: "btn btn--outline-light", type: "button" },
+        "Пройти заново"
+      );
+      again.addEventListener("click", () => renderStep1(true));
+      actions.append(goForm, again);
+      quizBodyEl.appendChild(actions);
+      rangeEl.focus({ preventScroll: true });
+    }
+
+    renderStep1(false);
+  }
+
+  /* --- 8. Phone input mask (Backspace-safe) & clear static form --- */
+  const leadPhone = document.getElementById("leadPhone");
+  const leadConsent = document.getElementById("leadConsent");
+  const consentLabel = leadConsent ? leadConsent.closest(".check") : null;
+  const formStatus = document.getElementById("formStatus");
+
+  function formatRuPhone(raw) {
+    let digits = raw.replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits[0] === "8") digits = "7" + digits.slice(1);
+    else if (digits[0] === "9") digits = "7" + digits;
+    else if (digits[0] !== "7") digits = "7" + digits;
+    digits = digits.slice(0, 11);
+
+    let out = "+7";
+    if (digits.length > 1) out += " (" + digits.slice(1, 4);
+    if (digits.length > 4) out += ") " + digits.slice(4, 7);
+    if (digits.length > 7) out += "-" + digits.slice(7, 9);
+    if (digits.length > 9) out += "-" + digits.slice(9, 11);
+    return out;
+  }
+
+  function clearFieldErrors() {
+    [leadName, leadPhone, leadConsent].forEach((field) => {
+      if (!field) return;
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+    });
+    if (consentLabel) consentLabel.classList.remove("check--invalid");
+  }
+
+  if (leadPhone) {
+    leadPhone.addEventListener("input", (e) => {
+      if (e.inputType !== "deleteContentBackward") {
+        leadPhone.value = formatRuPhone(leadPhone.value);
+      }
+      leadPhone.removeAttribute("aria-invalid");
+      leadPhone.removeAttribute("aria-describedby");
+    });
+  }
+
+  if (leadName) {
+    leadName.addEventListener("input", () => {
+      leadName.removeAttribute("aria-invalid");
+      leadName.removeAttribute("aria-describedby");
+    });
+  }
+
+  if (leadConsent) {
+    leadConsent.addEventListener("change", () => {
+      leadConsent.removeAttribute("aria-invalid");
+      leadConsent.removeAttribute("aria-describedby");
+      if (consentLabel) consentLabel.classList.remove("check--invalid");
+    });
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  if (leadForm && formStatus) {
+    leadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearFieldErrors();
+      clearNode(formStatus);
+      formStatus.className = "form-status";
+
+      const trap = leadForm.querySelector('input[name="bot-field"]');
+      if (trap && trap.value.trim() !== "") return;
+
+      const name = leadName ? leadName.value.trim() : "";
+      const phone = leadPhone ? leadPhone.value.trim() : "";
+      const digits = phone.replace(/\D/g, "");
+      const type = leadType ? leadType.value : "";
+      const comment = leadComment ? leadComment.value.trim() : "";
+
+      if (name.length < 2) {
+        formStatus.className = "form-status form-status--err";
+        formStatus.textContent = "Укажите, пожалуйста, как к вам обращаться.";
+        if (leadName) {
+          leadName.setAttribute("aria-invalid", "true");
+          leadName.setAttribute("aria-describedby", "formStatus");
+          leadName.focus();
+        }
+        return;
+      }
+
+      if (digits.length < 11) {
+        formStatus.className = "form-status form-status--err";
+        formStatus.textContent = "Введите корректный номер телефона (11 цифр).";
+        if (leadPhone) {
+          leadPhone.setAttribute("aria-invalid", "true");
+          leadPhone.setAttribute("aria-describedby", "formStatus");
+          leadPhone.focus();
+        }
+        return;
+      }
+
+      if (leadConsent && !leadConsent.checked) {
+        formStatus.className = "form-status form-status--err";
+        formStatus.textContent = "Подтвердите согласие на обработку персональных данных.";
+        leadConsent.setAttribute("aria-invalid", "true");
+        leadConsent.setAttribute("aria-describedby", "formStatus");
+        if (consentLabel) consentLabel.classList.add("check--invalid");
+        leadConsent.focus();
+        return;
+      }
+
+      const summary = [
+        "Заявка на бесплатный замер (сайт «Эстетика»):",
+        `Имя: ${name}`,
+        `Телефон: ${formatRuPhone(phone) || phone}`,
+        type ? `Мебель: ${type}` : null,
+        comment ? `Комментарий: ${comment}` : null
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const copied = await copyText(summary);
+
+      formStatus.className = "form-status form-status--ok";
+      formStatus.appendChild(
+        el(
+          "strong",
+          null,
+          copied
+            ? "Текст заявки скопирован — откройте диалог ВКонтакте и нажмите «Вставить»."
+            : "Заявка готова — скопируйте текст ниже и отправьте нам во ВКонтакте или позвоните."
+        )
+      );
+      formStatus.appendChild(
+        el(
+          "p",
+          null,
+          "Заявка с сайта автоматически не отправляется: вы сами передаёте текст удобным способом."
+        )
+      );
+
+      const preview = el("textarea", {
+        class: "form-status__text",
+        readonly: "",
+        "aria-label": "Текст заявки"
+      });
+      preview.value = summary;
+      formStatus.appendChild(preview);
+
+      const actions = el("div", { class: "form-status__actions" });
+      const vkLink = el(
+        "a",
+        {
+          class: "btn btn--primary btn--sm",
+          href: STUDIO.vkMsgUrl,
+          target: "_blank",
+          rel: "noopener noreferrer"
+        },
+        "Открыть диалог ВКонтакте"
+      );
+      const copyBtn = el(
+        "button",
+        { class: "btn btn--ghost btn--sm", type: "button" },
+        "Скопировать текст"
+      );
+      copyBtn.addEventListener("click", async () => {
+        const ok = await copyText(summary);
+        if (!ok) {
+          preview.select();
+        }
+        copyBtn.textContent = ok ? "Скопировано ✓" : "Выделено — нажмите Ctrl+C";
+      });
+      const callLink = el(
+        "a",
+        {
+          class: "btn btn--ghost btn--sm",
+          href: STUDIO.phoneHref
+        },
+        `Позвонить ${STUDIO.phoneDisplay}`
+      );
+      actions.append(vkLink, copyBtn, callLink);
+      formStatus.appendChild(actions);
+    });
+  }
 })();

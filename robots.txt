@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /privacy.html
+
+Sitemap: https://e045kx-jpg.github.io/kuhni-kurgan/sitemap.xml
