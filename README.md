@@ -2,7 +2,8 @@
 
 Компактный статический лендинг студии мебели на заказ **«Эстетика»** (г. Курган).
 
-- **Сайт:** https://e045kx-jpg.github.io/kuhni-kurgan/
+- **Сайт:** https://estetika-kurgan.ru/
+- **Предпросмотр (GitHub Pages):** https://e045kx-jpg.github.io/kuhni-kurgan/
 - **ВКонтакте:** https://vk.ru/mebelkurgan45
 - **Телефон:** +7 (906) 883-32-65 (Алексей)
 
