@@ -1,6 +1,10 @@
 /* ==========================================================================
    Студия мебели «Эстетика» · Курган
-   Compact Hardened Script (zero innerHTML, strict CSP compatible)
+   Compact Hardened Script:
+   - zero innerHTML / eval / document.write
+   - direct 1-click lead submit via FormSubmit AJAX (Boxing45kgn@mail.ru)
+   - 4-step quiz with gift selection + direct phone capture
+   - 60-second once-per-session offer popup
    ========================================================================== */
 (() => {
   "use strict";
@@ -8,7 +12,8 @@
   const STUDIO = {
     phoneDisplay: "+7 (906) 883-32-65",
     phoneHref: "tel:+79068833265",
-    vkMsgUrl: "https://vk.me/mebelkurgan45"
+    vkMsgUrl: "https://vk.me/mebelkurgan45",
+    formEndpoint: "https://formsubmit.co/ajax/Boxing45kgn@mail.ru"
   };
 
   const ALLOWED_TYPES = new Set([
@@ -18,6 +23,8 @@
     "Прихожая",
     "Другое"
   ]);
+
+  let leadSubmitted = false;
 
   /* --- Helpers --- */
   function el(tag, attrs, text) {
@@ -37,13 +44,93 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
+  function formatRuPhone(raw) {
+    let digits = raw.replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits[0] === "8") digits = "7" + digits.slice(1);
+    else if (digits[0] === "9") digits = "7" + digits;
+    else if (digits[0] !== "7") digits = "7" + digits;
+    digits = digits.slice(0, 11);
+
+    let out = "+7";
+    if (digits.length > 1) out += " (" + digits.slice(1, 4);
+    if (digits.length > 4) out += ") " + digits.slice(4, 7);
+    if (digits.length > 7) out += "-" + digits.slice(7, 9);
+    if (digits.length > 9) out += "-" + digits.slice(9, 11);
+    return out;
+  }
+
+  function bindPhoneMask(input) {
+    if (!input) return;
+    input.addEventListener("input", (e) => {
+      if (e.inputType !== "deleteContentBackward") {
+        input.value = formatRuPhone(input.value);
+      }
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+    });
+  }
+
+  async function submitLeadPayload(payload) {
+    const res = await fetch(STUDIO.formEndpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (data && data.success === "false") {
+      throw new Error("Submit rejected");
+    }
+    leadSubmitted = true;
+    try {
+      sessionStorage.setItem("estetika_popup_seen", "1");
+    } catch {
+      /* ignore storage restrictions */
+    }
+    return data;
+  }
+
+  function renderSendFallback(container) {
+    container.className = "form-status form-status--err";
+    container.appendChild(
+      el(
+        "strong",
+        null,
+        "Не удалось отправить заявку автоматически — свяжитесь с нами напрямую:"
+      )
+    );
+    const actions = el("div", { class: "form-status__actions" });
+    actions.append(
+      el(
+        "a",
+        {
+          class: "btn btn--primary btn--sm",
+          href: STUDIO.vkMsgUrl,
+          target: "_blank",
+          rel: "noopener noreferrer"
+        },
+        "Написать во ВКонтакте"
+      ),
+      el(
+        "a",
+        { class: "btn btn--ghost btn--sm", href: STUDIO.phoneHref },
+        `Позвонить ${STUDIO.phoneDisplay}`
+      )
+    );
+    container.appendChild(actions);
+  }
+
   /* --- 1. Current year --- */
   const year = String(new Date().getFullYear());
   document.querySelectorAll("[data-year]").forEach((n) => {
     n.textContent = year;
   });
 
-  /* --- 2. Mobile navigation & desktop resize guard --- */
+  /* --- 2. Mobile navigation & scrollspy --- */
   const navToggle = document.getElementById("navToggle");
   const siteNav = document.getElementById("siteNav");
 
@@ -73,12 +160,10 @@
       }
     });
 
-    const desktopMq = window.matchMedia("(min-width: 1120px)");
-    desktopMq.addEventListener("change", (e) => {
+    window.matchMedia("(min-width: 1160px)").addEventListener("change", (e) => {
       if (e.matches) closeNav();
     });
 
-    /* Lightweight scrollspy for nav links */
     const navLinks = Array.from(siteNav.querySelectorAll('ul a[href^="#"]'));
     const sections = navLinks
       .map((a) => ({ a, sec: document.querySelector(a.getAttribute("href")) }))
@@ -101,7 +186,7 @@
     }
   }
 
-  /* --- 3. Prefill & scroll to form (preserves user-typed notes) --- */
+  /* --- 3. Prefill & scroll to form --- */
   const leadForm = document.getElementById("leadForm");
   const leadType = document.getElementById("leadType");
   const leadComment = document.getElementById("leadComment");
@@ -141,7 +226,7 @@
     });
   });
 
-  /* --- 4. Flagship case gallery thumbnail switcher (no forced lightbox) --- */
+  /* --- 4. Flagship case gallery thumbnail switcher --- */
   document.querySelectorAll("[data-case-gallery]").forEach((gallery) => {
     const mainBtn = gallery.querySelector(".case__main");
     const mainImg = mainBtn ? mainBtn.querySelector("img") : null;
@@ -194,7 +279,8 @@
     });
   }
 
-  /* --- 6. Lightbox (filter-aware, focus trap, top-right close) --- */
+  /* --- 6. Lightbox (filter-aware, focus trap) --- */
+  let lightboxOverlay = null;
   const triggers = Array.from(document.querySelectorAll("[data-lightbox]"));
   if (triggers.length) {
     const overlay = el("div", {
@@ -204,15 +290,16 @@
       "aria-label": "Просмотр фотографии",
       hidden: ""
     });
+    lightboxOverlay = overlay;
     const dialog = el("div", { class: "lightbox__dialog" });
 
     const head = el("div", { class: "lightbox__head" });
     const counterEl = el("span", { class: "tabular" });
-    const closeBtn = el("button", {
-      class: "lightbox__btn",
-      type: "button",
-      "aria-label": "Закрыть просмотр"
-    }, "✕");
+    const closeBtn = el(
+      "button",
+      { class: "lightbox__btn", type: "button", "aria-label": "Закрыть просмотр" },
+      "✕"
+    );
     head.append(counterEl, closeBtn);
 
     const stage = el("div", { class: "lightbox__stage" });
@@ -222,20 +309,21 @@
     const bar = el("div", { class: "lightbox__bar" });
     const captionEl = el("p", { class: "lightbox__caption" });
     const controls = el("div", { class: "lightbox__controls" });
-    const prevBtn = el("button", {
-      class: "lightbox__btn",
-      type: "button",
-      "aria-label": "Предыдущее фото"
-    }, "←");
-    const nextBtn = el("button", {
-      class: "lightbox__btn",
-      type: "button",
-      "aria-label": "Следующее фото"
-    }, "→");
-    const ctaBtn = el("button", {
-      class: "btn btn--light btn--sm",
-      type: "button"
-    }, "Хочу похожий");
+    const prevBtn = el(
+      "button",
+      { class: "lightbox__btn", type: "button", "aria-label": "Предыдущее фото" },
+      "←"
+    );
+    const nextBtn = el(
+      "button",
+      { class: "lightbox__btn", type: "button", "aria-label": "Следующее фото" },
+      "→"
+    );
+    const ctaBtn = el(
+      "button",
+      { class: "btn btn--light btn--sm", type: "button" },
+      "Хочу похожий"
+    );
 
     controls.append(prevBtn, nextBtn, ctaBtn);
     bar.append(captionEl, controls);
@@ -262,17 +350,17 @@
           };
         });
       }
-      return Array.from(
-        document.querySelectorAll(`[data-case-slide="${group}"]`)
-      ).map((btn) => {
-        const img = btn.querySelector("img");
-        return {
-          src: img ? img.getAttribute("src") || "" : "",
-          caption: btn.getAttribute("data-caption") || "",
-          compact: false,
-          type: btn.getAttribute("data-item-type") || ""
-        };
-      });
+      return Array.from(document.querySelectorAll(`[data-case-slide="${group}"]`)).map(
+        (btn) => {
+          const img = btn.querySelector("img");
+          return {
+            src: img ? img.getAttribute("src") || "" : "",
+            caption: btn.getAttribute("data-caption") || "",
+            compact: false,
+            type: btn.getAttribute("data-item-type") || ""
+          };
+        }
+      );
     }
 
     function renderSlide() {
@@ -300,17 +388,14 @@
     function closeLightbox() {
       overlay.hidden = true;
       document.body.style.overflow = "";
-      if (lastFocus && typeof lastFocus.focus === "function") {
-        lastFocus.focus();
-      }
+      if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
     }
 
     triggers.forEach((btn) => {
       btn.addEventListener("click", () => {
         const group = btn.getAttribute("data-lightbox") || "default";
         if (btn.classList.contains("case__main")) {
-          const idx = Number(btn.getAttribute("data-index") || "0");
-          openLightbox(group, idx, btn);
+          openLightbox(group, Number(btn.getAttribute("data-index") || "0"), btn);
         } else {
           const items = getGroupItems(group);
           const img = btn.querySelector("img");
@@ -347,13 +432,10 @@
 
     document.addEventListener("keydown", (e) => {
       if (overlay.hidden) return;
-      if (e.key === "Escape") {
-        closeLightbox();
-      } else if (e.key === "ArrowLeft") {
-        prevBtn.click();
-      } else if (e.key === "ArrowRight") {
-        nextBtn.click();
-      } else if (e.key === "Tab") {
+      if (e.key === "Escape") closeLightbox();
+      else if (e.key === "ArrowLeft") prevBtn.click();
+      else if (e.key === "ArrowRight") nextBtn.click();
+      else if (e.key === "Tab") {
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
         if (e.shiftKey && document.activeElement === first) {
@@ -367,14 +449,14 @@
     });
   }
 
-  /* --- 7. Interactive 2-step Quiz --- */
+  /* --- 7. Interactive 4-Step Quiz with Gift & Direct Lead Capture --- */
   const quizStepEl = document.querySelector("[data-quiz-step]");
   const quizBarEl = document.querySelector("[data-quiz-bar]");
   const quizBodyEl = document.querySelector("[data-quiz-body]");
 
   if (quizStepEl && quizBarEl && quizBodyEl) {
-    const QUIZ_DATA = {
-      kitchen: {
+    const QUIZ_DATA = [
+      {
         label: "Кухня на заказ",
         tiers: [
           {
@@ -382,25 +464,25 @@
             sub: "Базовые материалы, доводчики",
             formType: "Кухня",
             range: "160 000 – 220 000 ₽",
-            note: "Ориентир по нашим готовым кухням из каталога (160–218 тыс. ₽)."
+            note: "Ориентир по нашим готовым кухням (160–218 тыс. ₽)."
           },
           {
             title: "Угловая / встроенная техника",
             sub: "Столешница под дерево или мрамор",
             formType: "Кухня",
             range: "220 000 – 300 000 ₽",
-            note: "Похожие проекты в каталоге: кухни за 255 000 ₽ и 280 000 ₽."
+            note: "Похожие проекты в каталоге: 255 000 ₽ и 280 000 ₽."
           },
           {
             title: "Премиум-комплектация",
             sub: "АБС-пластик, HPL «Слотекс», Gola, подсветка",
             formType: "Кухня",
             range: "320 000 – 420 000 ₽",
-            note: "Ориентир — наша кухня «Латте» за 400 000 ₽."
+            note: "Ориентир — кухня «Латте» за 400 000 ₽."
           }
         ]
       },
-      hallway: {
+      {
         label: "Прихожая или шкаф",
         tiers: [
           {
@@ -415,11 +497,11 @@
             sub: "Индивидуальное наполнение",
             formType: "Шкаф, гардеробная",
             range: "от 90 000 ₽",
-            note: "Точную цену рассчитаем по размерам ниши после бесплатного замера."
+            note: "Точную цену рассчитаем по размерам после бесплатного замера."
           }
         ]
       },
-      bedroom: {
+      {
         label: "Спальня или детская",
         tiers: [
           {
@@ -427,18 +509,18 @@
             sub: "МДФ / ЛДСП, доводчики Partner",
             formType: "Спальня, детская",
             range: "90 000 – 120 000 ₽",
-            note: "Комплект в спальню — 90 000 ₽, шкафы в детскую — 90–120 тыс. ₽."
+            note: "Комплект в спальню — 90 000 ₽, детские — 90–120 тыс. ₽."
           },
           {
             title: "Полный комплект комнаты",
             sub: "Шкаф, рабочая зона, хранение",
             formType: "Спальня, детская",
             range: "от 120 000 ₽",
-            note: "Подберём материалы под ваш бюджет и сделаем 3D-проект бесплатно."
+            note: "Подберём материалы под бюджет и сделаем 3D-проект бесплатно."
           }
         ]
       },
-      other: {
+      {
         label: "Гостиная, офис или другое",
         tiers: [
           {
@@ -446,140 +528,271 @@
             sub: "Под размеры и стиль комнаты",
             formType: "Другое",
             range: "Расчёт за 15 минут",
-            note: "Подберём материалы под ваш бюджет и зафиксируем стоимость в договоре."
+            note: "Подберём материалы и зафиксируем стоимость в договоре."
           },
           {
             title: "Офисная или коммерческая мебель",
             sub: "Столы, шкафы, стойки под заказ",
             formType: "Другое",
             range: "Расчёт за 15 минут",
-            note: "Работаем по договору от эконом до премиум — бесплатно сделаем замер."
+            note: "Работаем по договору от эконом до премиум."
           }
         ]
       }
-    };
+    ];
+
+    const TIMELINES = [
+      { title: "В ближайший месяц", sub: "Готовы к замеру в ближайшие дни" },
+      { title: "Через 1–2 месяца", sub: "Заранее подбираем проект и цену" },
+      { title: "Идёт ремонт", sub: "Нужен ориентир по бюджету и советам" }
+    ];
+
+    const GIFTS = [
+      { title: "Скидка 10% на заказ", sub: "Закрепим за вашим номером телефона" },
+      { title: "Мойка в подарок", sub: "При заказе кухонного гарнитура" },
+      { title: "Столешница в подарок", sub: "При заказе кухонного гарнитура" }
+    ];
+
+    const state = { item: null, tier: null, timeline: "", gift: "" };
+
+    function setBar(cls) {
+      quizBarEl.className = cls ? `quiz-bar__fill ${cls}` : "quiz-bar__fill";
+    }
 
     function renderStep1(moveFocus) {
-      quizStepEl.textContent = "Шаг 1 из 2";
-      quizBarEl.classList.remove("is-step2", "is-full");
+      quizStepEl.textContent = "Шаг 1 из 4";
+      setBar("");
       clearNode(quizBodyEl);
-      const q = el("p", { class: "quiz-q", tabindex: "-1" }, "Какую мебель планируете?");
-      quizBodyEl.appendChild(q);
+      const q = el("p", { class: "quiz-q", tabindex: "-1" }, "1. Какую мебель планируете?");
       const grid = el("div", { class: "quiz-options" });
-      for (const item of Object.values(QUIZ_DATA)) {
+      QUIZ_DATA.forEach((item) => {
         const btn = el("button", { class: "quiz-opt", type: "button" });
         btn.append(el("strong", null, item.label));
-        btn.addEventListener("click", () => renderStep2(item));
+        btn.addEventListener("click", () => {
+          state.item = item;
+          renderStep2();
+        });
         grid.appendChild(btn);
-      }
-      quizBodyEl.appendChild(grid);
+      });
+      quizBodyEl.append(q, grid);
       if (moveFocus) q.focus({ preventScroll: true });
     }
 
-    function renderStep2(item) {
-      quizStepEl.textContent = "Шаг 2 из 2";
-      quizBarEl.classList.remove("is-full");
-      quizBarEl.classList.add("is-step2");
+    function renderStep2() {
+      quizStepEl.textContent = "Шаг 2 из 4";
+      setBar("is-s2");
       clearNode(quizBodyEl);
       const q = el(
         "p",
         { class: "quiz-q", tabindex: "-1" },
-        `${item.label}: какая комплектация ближе?`
+        `2. ${state.item.label}: какая комплектация ближе?`
       );
-      quizBodyEl.appendChild(q);
       const grid = el("div", { class: "quiz-options" });
-      item.tiers.forEach((tier) => {
+      state.item.tiers.forEach((tier) => {
         const btn = el("button", { class: "quiz-opt", type: "button" });
         btn.append(el("strong", null, tier.title), el("span", null, tier.sub));
-        btn.addEventListener("click", () => renderResult(item, tier));
+        btn.addEventListener("click", () => {
+          state.tier = tier;
+          renderStep3();
+        });
         grid.appendChild(btn);
       });
-      const back = el(
-        "button",
-        { class: "quiz-back", type: "button" },
-        "← Назад к выбору мебели"
-      );
+      const back = el("button", { class: "quiz-back", type: "button" }, "← Назад");
       back.addEventListener("click", () => renderStep1(true));
-      quizBodyEl.append(grid, back);
+      quizBodyEl.append(q, grid, back);
       q.focus({ preventScroll: true });
     }
 
-    function renderResult(item, tier) {
-      quizStepEl.textContent = "Готово";
-      quizBarEl.classList.remove("is-step2");
-      quizBarEl.classList.add("is-full");
+    function renderStep3() {
+      quizStepEl.textContent = "Шаг 3 из 4";
+      setBar("is-s3");
       clearNode(quizBodyEl);
-      const rangeEl = el("p", { class: "quiz-result__range", tabindex: "-1" }, tier.range);
-      quizBodyEl.append(
-        rangeEl,
-        el("p", { class: "quiz-result__note" }, tier.note)
-      );
-      const actions = el("div", { class: "quiz-result__actions" });
-      const goForm = el(
-        "button",
-        { class: "btn btn--light", type: "button" },
-        "Записаться на замер"
-      );
-      goForm.addEventListener("click", () => {
-        fillLeadForm(
-          tier.formType,
-          `Квиз: ${item.label} (${tier.title}), ориентир ${tier.range}`
-        );
+      const q = el("p", { class: "quiz-q", tabindex: "-1" }, "3. Когда планируете установку?");
+      const grid = el("div", { class: "quiz-options" });
+      TIMELINES.forEach((t) => {
+        const btn = el("button", { class: "quiz-opt", type: "button" });
+        btn.append(el("strong", null, t.title), el("span", null, t.sub));
+        btn.addEventListener("click", () => {
+          state.timeline = t.title;
+          renderStep4();
+        });
+        grid.appendChild(btn);
       });
-      const again = el(
-        "button",
-        { class: "btn btn--outline-light", type: "button" },
-        "Пройти заново"
+      const back = el("button", { class: "quiz-back", type: "button" }, "← Назад");
+      back.addEventListener("click", renderStep2);
+      quizBodyEl.append(q, grid, back);
+      q.focus({ preventScroll: true });
+    }
+
+    function renderStep4() {
+      quizStepEl.textContent = "Шаг 4 из 4";
+      setBar("is-s4");
+      clearNode(quizBodyEl);
+      const q = el(
+        "p",
+        { class: "quiz-q", tabindex: "-1" },
+        "4. Выберите ваш подарок к заказу:"
       );
+      const grid = el("div", { class: "quiz-options" });
+      GIFTS.forEach((g) => {
+        const btn = el("button", { class: "quiz-opt", type: "button" });
+        btn.append(el("strong", null, g.title), el("span", null, g.sub));
+        btn.addEventListener("click", () => {
+          state.gift = g.title;
+          renderResult();
+        });
+        grid.appendChild(btn);
+      });
+      const back = el("button", { class: "quiz-back", type: "button" }, "← Назад");
+      back.addEventListener("click", renderStep3);
+      quizBodyEl.append(q, grid, back);
+      q.focus({ preventScroll: true });
+    }
+
+    function renderResult() {
+      quizStepEl.textContent = "Расчёт готов";
+      setBar("is-full");
+      clearNode(quizBodyEl);
+
+      const rangeEl = el(
+        "p",
+        { class: "quiz-result__range", tabindex: "-1" },
+        state.tier.range
+      );
+      const giftBadge = el(
+        "span",
+        { class: "quiz-result__gift" },
+        `Ваш подарок: ${state.gift}`
+      );
+      const note = el(
+        "p",
+        { class: "quiz-result__note" },
+        `${state.tier.note} Оставьте телефон — закрепим подарок и сделаем бесплатный 3D-проект.`
+      );
+
+      const form = el("form", { class: "quiz-lead-form", novalidate: "" });
+      const row = el("div", { class: "quiz-lead-form__row" });
+      const qName = el("input", {
+        type: "text",
+        name: "name",
+        autocomplete: "name",
+        maxlength: "80",
+        required: "",
+        placeholder: "Ваше имя",
+        "aria-label": "Ваше имя"
+      });
+      const qPhone = el("input", {
+        type: "tel",
+        name: "phone",
+        autocomplete: "tel",
+        inputmode: "tel",
+        maxlength: "24",
+        required: "",
+        placeholder: "+7 (___) ___-__-__",
+        "aria-label": "Телефон"
+      });
+      bindPhoneMask(qPhone);
+      row.append(qName, qPhone);
+
+      const consentWrap = el("label", { class: "check" });
+      const qConsent = el("input", { type: "checkbox", required: "" });
+      const consentText = el("span", null, "Соглашаюсь на обработку персональных данных (");
+      consentText.append(
+        el("a", { href: "privacy.html" }, "политика"),
+        document.createTextNode(")")
+      );
+      consentWrap.append(qConsent, consentText);
+
+      const submitBtn = el(
+        "button",
+        { class: "btn btn--accent btn--block", type: "submit" },
+        "Закрепить подарок и получить расчёт"
+      );
+      const status = el("div", {
+        class: "form-status",
+        role: "status",
+        "aria-live": "polite"
+      });
+
+      form.append(row, consentWrap, submitBtn, status);
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        clearNode(status);
+        status.className = "form-status";
+
+        const name = qName.value.trim();
+        const phone = qPhone.value.trim();
+        if (name.length < 2) {
+          status.className = "form-status form-status--err";
+          status.textContent = "Укажите, пожалуйста, ваше имя.";
+          qName.focus();
+          return;
+        }
+        if (phone.replace(/\D/g, "").length < 11) {
+          status.className = "form-status form-status--err";
+          status.textContent = "Введите корректный номер телефона (11 цифр).";
+          qPhone.focus();
+          return;
+        }
+        if (!qConsent.checked) {
+          status.className = "form-status form-status--err";
+          status.textContent = "Подтвердите согласие на обработку данных.";
+          qConsent.focus();
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Отправляем…";
+        try {
+          await submitLeadPayload({
+            _subject: `Квиз «Эстетика»: ${state.item.label} (${state.gift})`,
+            _template: "table",
+            Источник: "Квиз с подарком",
+            Имя: name,
+            Телефон: formatRuPhone(phone) || phone,
+            Мебель: `${state.item.label} — ${state.tier.title}`,
+            Ориентир: state.tier.range,
+            Сроки: state.timeline,
+            Подарок: state.gift
+          });
+          status.className = "form-status form-status--ok";
+          status.appendChild(
+            el(
+              "strong",
+              null,
+              `Готово! Подарок «${state.gift}» закреплён за вашим номером.`
+            )
+          );
+          status.appendChild(
+            el("p", null, "Алексей свяжется с вами в ближайшее время.")
+          );
+          form.reset();
+        } catch {
+          renderSendFallback(status);
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Закрепить подарок и получить расчёт";
+        }
+      });
+
+      const again = el("button", { class: "quiz-back", type: "button" }, "← Пройти квиз заново");
       again.addEventListener("click", () => renderStep1(true));
-      actions.append(goForm, again);
-      quizBodyEl.appendChild(actions);
+
+      quizBodyEl.append(rangeEl, giftBadge, note, form, again);
       rangeEl.focus({ preventScroll: true });
     }
 
     renderStep1(false);
   }
 
-  /* --- 8. Phone input mask (Backspace-safe) & clear static form --- */
+  /* --- 8. Main Compact Lead Form (direct FormSubmit AJAX) --- */
   const leadPhone = document.getElementById("leadPhone");
   const leadConsent = document.getElementById("leadConsent");
   const consentLabel = leadConsent ? leadConsent.closest(".check") : null;
   const formStatus = document.getElementById("formStatus");
 
-  function formatRuPhone(raw) {
-    let digits = raw.replace(/\D/g, "");
-    if (!digits) return "";
-    if (digits[0] === "8") digits = "7" + digits.slice(1);
-    else if (digits[0] === "9") digits = "7" + digits;
-    else if (digits[0] !== "7") digits = "7" + digits;
-    digits = digits.slice(0, 11);
-
-    let out = "+7";
-    if (digits.length > 1) out += " (" + digits.slice(1, 4);
-    if (digits.length > 4) out += ") " + digits.slice(4, 7);
-    if (digits.length > 7) out += "-" + digits.slice(7, 9);
-    if (digits.length > 9) out += "-" + digits.slice(9, 11);
-    return out;
-  }
-
-  function clearFieldErrors() {
-    [leadName, leadPhone, leadConsent].forEach((field) => {
-      if (!field) return;
-      field.removeAttribute("aria-invalid");
-      field.removeAttribute("aria-describedby");
-    });
-    if (consentLabel) consentLabel.classList.remove("check--invalid");
-  }
-
-  if (leadPhone) {
-    leadPhone.addEventListener("input", (e) => {
-      if (e.inputType !== "deleteContentBackward") {
-        leadPhone.value = formatRuPhone(leadPhone.value);
-      }
-      leadPhone.removeAttribute("aria-invalid");
-      leadPhone.removeAttribute("aria-describedby");
-    });
-  }
+  bindPhoneMask(leadPhone);
 
   if (leadName) {
     leadName.addEventListener("input", () => {
@@ -596,31 +809,25 @@
     });
   }
 
-  async function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch {
-        return false;
-      }
-    }
-    return false;
-  }
-
   if (leadForm && formStatus) {
+    const submitBtn = leadForm.querySelector('button[type="submit"]');
+
     leadForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      clearFieldErrors();
+      [leadName, leadPhone, leadConsent].forEach((f) => {
+        if (!f) return;
+        f.removeAttribute("aria-invalid");
+        f.removeAttribute("aria-describedby");
+      });
+      if (consentLabel) consentLabel.classList.remove("check--invalid");
       clearNode(formStatus);
       formStatus.className = "form-status";
 
-      const trap = leadForm.querySelector('input[name="bot-field"]');
+      const trap = leadForm.querySelector('input[name="_honey"]');
       if (trap && trap.value.trim() !== "") return;
 
       const name = leadName ? leadName.value.trim() : "";
       const phone = leadPhone ? leadPhone.value.trim() : "";
-      const digits = phone.replace(/\D/g, "");
       const type = leadType ? leadType.value : "";
       const comment = leadComment ? leadComment.value.trim() : "";
 
@@ -635,7 +842,7 @@
         return;
       }
 
-      if (digits.length < 11) {
+      if (phone.replace(/\D/g, "").length < 11) {
         formStatus.className = "form-status form-status--err";
         formStatus.textContent = "Введите корректный номер телефона (11 цифр).";
         if (leadPhone) {
@@ -656,77 +863,108 @@
         return;
       }
 
-      const summary = [
-        "Заявка на бесплатный замер (сайт «Эстетика»):",
-        `Имя: ${name}`,
-        `Телефон: ${formatRuPhone(phone) || phone}`,
-        type ? `Мебель: ${type}` : null,
-        comment ? `Комментарий: ${comment}` : null
-      ]
-        .filter(Boolean)
-        .join("\n");
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Отправляем…";
+      }
 
-      const copied = await copyText(summary);
-
-      formStatus.className = "form-status form-status--ok";
-      formStatus.appendChild(
-        el(
-          "strong",
-          null,
-          copied
-            ? "Текст заявки скопирован — откройте диалог ВКонтакте и нажмите «Вставить»."
-            : "Заявка готова — скопируйте текст ниже и отправьте нам во ВКонтакте или позвоните."
-        )
-      );
-      formStatus.appendChild(
-        el(
-          "p",
-          null,
-          "Заявка с сайта автоматически не отправляется: вы сами передаёте текст удобным способом."
-        )
-      );
-
-      const preview = el("textarea", {
-        class: "form-status__text",
-        readonly: "",
-        "aria-label": "Текст заявки"
-      });
-      preview.value = summary;
-      formStatus.appendChild(preview);
-
-      const actions = el("div", { class: "form-status__actions" });
-      const vkLink = el(
-        "a",
-        {
-          class: "btn btn--primary btn--sm",
-          href: STUDIO.vkMsgUrl,
-          target: "_blank",
-          rel: "noopener noreferrer"
-        },
-        "Открыть диалог ВКонтакте"
-      );
-      const copyBtn = el(
-        "button",
-        { class: "btn btn--ghost btn--sm", type: "button" },
-        "Скопировать текст"
-      );
-      copyBtn.addEventListener("click", async () => {
-        const ok = await copyText(summary);
-        if (!ok) {
-          preview.select();
+      try {
+        await submitLeadPayload({
+          _subject: `Новая заявка с сайта «Эстетика»${type ? `: ${type}` : ""}`,
+          _template: "table",
+          Источник: "Форма записи на замер",
+          Имя: name,
+          Телефон: formatRuPhone(phone) || phone,
+          Мебель: type || "Не указано",
+          Комментарий: comment || "—"
+        });
+        formStatus.className = "form-status form-status--ok";
+        formStatus.appendChild(
+          el("strong", null, "Заявка отправлена! Спасибо за обращение.")
+        );
+        formStatus.appendChild(
+          el("p", null, "Алексей свяжется с вами в ближайшее время (ежедневно 8:00–23:00).")
+        );
+        leadForm.reset();
+        lastAutoNote = "";
+      } catch {
+        renderSendFallback(formStatus);
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Отправить заявку";
         }
-        copyBtn.textContent = ok ? "Скопировано ✓" : "Выделено — нажмите Ctrl+C";
-      });
-      const callLink = el(
-        "a",
-        {
-          class: "btn btn--ghost btn--sm",
-          href: STUDIO.phoneHref
-        },
-        `Позвонить ${STUDIO.phoneDisplay}`
-      );
-      actions.append(vkLink, copyBtn, callLink);
-      formStatus.appendChild(actions);
+      }
     });
+  }
+
+  /* --- 9. 60-Second Timed Offer Popup (once per session) --- */
+  const leadModal = document.getElementById("leadModal");
+  if (leadModal) {
+    const closeModalBtn = leadModal.querySelector("[data-modal-close]");
+    const goQuizBtn = leadModal.querySelector("[data-modal-quiz]");
+    const goFormBtn = leadModal.querySelector("[data-modal-form]");
+    const modalFocusables = [closeModalBtn, goQuizBtn, goFormBtn].filter(Boolean);
+    let prevActive = null;
+
+    function openModal() {
+      if (leadSubmitted) return;
+      if (lightboxOverlay && !lightboxOverlay.hidden) return;
+      if (siteNav && siteNav.classList.contains("is-open")) return;
+      try {
+        if (sessionStorage.getItem("estetika_popup_seen") === "1") return;
+        sessionStorage.setItem("estetika_popup_seen", "1");
+      } catch {
+        /* ignore */
+      }
+      prevActive = document.activeElement;
+      leadModal.hidden = false;
+      document.body.style.overflow = "hidden";
+      if (closeModalBtn) closeModalBtn.focus();
+    }
+
+    function closeModal() {
+      leadModal.hidden = true;
+      document.body.style.overflow = "";
+      if (prevActive && typeof prevActive.focus === "function") prevActive.focus();
+    }
+
+    if (closeModalBtn) closeModalBtn.addEventListener("click", closeModal);
+    leadModal.addEventListener("click", (e) => {
+      if (e.target === leadModal) closeModal();
+    });
+
+    if (goQuizBtn) {
+      goQuizBtn.addEventListener("click", () => {
+        closeModal();
+        const quizEl = document.getElementById("quiz");
+        if (quizEl) quizEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+
+    if (goFormBtn) {
+      goFormBtn.addEventListener("click", () => {
+        closeModal();
+        fillLeadForm("", "");
+      });
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (leadModal.hidden) return;
+      if (e.key === "Escape") closeModal();
+      else if (e.key === "Tab" && modalFocusables.length) {
+        const first = modalFocusables[0];
+        const last = modalFocusables[modalFocusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
+    window.setTimeout(openModal, 60000);
   }
 })();
